@@ -12,8 +12,9 @@ type Props = {
 
 marked.setOptions({
   breaks: true,
-  // @ts-ignore: highlight is a valid option for marked, but may not be typed in some versions
-  highlight: function (code: string, lang: string) {
+  
+  // @ts-expect-error: highlight is a valid option for marked, but may not be typed in some versions
+highlight: function (code: string, lang: string) {
     if (lang && hljs.getLanguage(lang)) {
       return hljs.highlight(code, { language: lang }).value;
     }
