@@ -1,51 +1,56 @@
 "use client";
 
+import { marked } from "marked";
+import hljs from "highlight.js";
+import DOMPurify from "dompurify";
+import "highlight.js/styles/atom-one-dark.css";
 import React from "react";
-import ReactMarkdown from "react-markdown";
-import remarkGfm from "remark-gfm";
-import rehypeRaw from "rehype-raw";
-import { Light as SyntaxHighlighter } from "react-syntax-highlighter";
-import js from "react-syntax-highlighter/dist/esm/languages/hljs/javascript";
-import atomOneDark from "react-syntax-highlighter/dist/esm/styles/hljs/atom-one-dark";
-
-// Register JS language
-SyntaxHighlighter.registerLanguage("javascript", js);
 
 type Props = {
   markdown: string;
 };
 
+marked.setOptions({
+  breaks: true,
+  // @ts-ignore: highlight is a valid option for marked, but may not be typed in some versions
+  highlight: function (code: string, lang: string) {
+    if (lang && hljs.getLanguage(lang)) {
+      return hljs.highlight(code, { language: lang }).value;
+    }
+    return hljs.highlightAuto(code).value;
+  },
+});
+
 export default function Preview({ markdown }: Props) {
+  // Ensure rawHtml is always a string, not a Promise
+  const rawHtml =
+    typeof marked.parse === "function"
+      ? marked.parse(markdown)
+      : marked(markdown);
+
+  // If marked.parse returns a Promise, handle it (for future compatibility)
+  const [safeHtml, setSafeHtml] = React.useState<string>("");
+
+  React.useEffect(() => {
+    const getHtml = async () => {
+      let html: string;
+      if (rawHtml instanceof Promise) {
+        html = await rawHtml;
+      } else {
+        html = rawHtml as string;
+      }
+      setSafeHtml(DOMPurify.sanitize(html, { RETURN_TRUSTED_TYPE: false }));
+    };
+    getHtml();
+  }, [markdown, rawHtml]);
+
   return (
     <div className="bg-white rounded-xl shadow-lg p-4 overflow-auto">
       <h2 className="font-semibold text-lg mb-2">Preview</h2>
-      <div className="prose max-w-none">
-        <ReactMarkdown
-          remarkPlugins={[remarkGfm]}
-          rehypePlugins={[rehypeRaw]}
-          components={{
-            code({ className, children, ...props }) {
-              const match = /language-(\w+)/.exec(className || "");
-              return match ? (
-                <SyntaxHighlighter
-                  style={atomOneDark}
-                  language={match[1]}
-                  PreTag="div"
-                  {...props}
-                >
-                  {String(children).replace(/\n$/, "")}
-                </SyntaxHighlighter>
-              ) : (
-                <code className="bg-gray-200 text-red-500 px-1 py-0.5 rounded" {...props}>
-                  {children}
-                </code>
-              );
-            },
-          }}
-        >
-          {markdown}
-        </ReactMarkdown>
-      </div>
+      <div
+        className="prose prose-indigo max-w-none"
+        dangerouslySetInnerHTML={{ __html: safeHtml }}
+      />
     </div>
   );
 }
